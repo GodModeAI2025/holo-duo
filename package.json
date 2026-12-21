@@ -1,0 +1,42 @@
+{
+  "name": "holo-duo",
+  "version": "1.0.0",
+  "description": "Räumliche 3D-Ansicht mit lokalem Kopftracking für ebene und gefaltete Displays",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=22.16"
+  },
+  "scripts": {
+    "dev": "npm run build && vite preview",
+    "build": "node tools/build.mjs && node scripts/prepare-sites-build.mjs",
+    "check": "node tools/build.mjs --check",
+    "preview": "vite preview",
+    "test:sites": "node --test tests/sites-worker.test.mjs",
+    "test": "npm run check && node --test tests/*.test.mjs",
+    "qa": "node tests/browser.mjs",
+    "format:check": "prettier --check 'src/*.js' src/styles.css 'tools/*.mjs' 'tests/*.mjs' '!tests/sites-worker.test.mjs'"
+  },
+  "dependencies": {
+    "@primer/octicons": "19.44.0",
+    "@tensorflow/tfjs-backend-cpu": "4.22.0",
+    "@tensorflow/tfjs-backend-wasm": "4.22.0",
+    "@tensorflow/tfjs-converter": "4.22.0",
+    "@tensorflow/tfjs-core": "4.22.0",
+    "fflate": "0.8.4",
+    "lucide": "1.94.0",
+    "qrcode-generator": "2.0.4",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "axe-core": "4.14.1",
+    "esbuild": "0.28.2",
+    "gltf-validator": "2.0.0-dev.3.10",
+    "jsqr": "1.4.0",
+    "playwright": "1.66.1",
+    "pngjs": "7.0.0",
+    "prettier": "3.10.3",
+    "vite": "6.4.6"
+  }
+}

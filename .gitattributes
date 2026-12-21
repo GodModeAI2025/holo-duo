@@ -1,7 +1,10 @@
 * text=auto eol=lf
 index.html -diff linguist-generated=true
-THIRD_PARTY_NOTICES.md -whitespace linguist-generated=true
+test.html linguist-generated=true
 package-lock.json linguist-generated=true
 model/*.json linguist-vendored=true -text
 model/*.bin binary
-legal/* -text
+*.png binary
+# Keep upstream licence texts unmodified, including original line endings and spaces.
+THIRD_PARTY_NOTICES.md -whitespace linguist-generated=true
+legal/* -text -whitespace linguist-vendored=true
