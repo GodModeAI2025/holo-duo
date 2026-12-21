@@ -1248,3 +1248,48 @@ async function quickLook({ page, go, click, el, record, snap }) {
   }
 }
 tests.quickLook = { fn: quickLook, only: ['webkit'] }
+
+// A valid image can spend longer than the face-loss grace period inside the
+// worker. Delay delivery, even on a fast test machine, to cover that case.
+async function pendingFrame({ page, go, click, record }) {
+  await page.addInitScript(() => {
+    const Native = window.Worker
+    window.detections = 0
+    window.slowGaps = []
+    window.Worker = class extends Native {
+      constructor(...args) {
+        super(...args)
+        this.addEventListener('message', (event) => {
+          if (!event.isTrusted || !event.data?.face) return
+          event.stopImmediatePropagation()
+          setTimeout(() => {
+            this.dispatchEvent(new MessageEvent('message', { data: event.data }))
+            window.detections++
+          }, 1150)
+        })
+      }
+    }
+    const observer = new MutationObserver(() => {
+      const state = document.getElementById('live').dataset.state
+      if (window.detections > 0 && state !== 'following') window.slowGaps.push(state)
+    })
+    document.addEventListener('DOMContentLoaded', () =>
+      observer.observe(document.getElementById('live'), { attributes: true, attributeFilter: ['data-state'] })
+    )
+  })
+  await go()
+  await click('#camera')
+  await page.waitForFunction(() => window.detections >= 3)
+  const result = record(
+    'steady',
+    await page.evaluate(() => ({
+      detections: window.detections,
+      gaps: [...window.slowGaps],
+      state: document.getElementById('live').dataset.state,
+    }))
+  )
+  await click('#camera')
+  assert.deepEqual(result.gaps, [])
+  assert.equal(result.state, 'following')
+}
+if (process.env.HOLO_TEST_VIDEO) tests.pendingFrame = { fn: pendingFrame, only: ['chromium'] }

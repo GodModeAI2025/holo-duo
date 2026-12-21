@@ -161,7 +161,9 @@ export class Tracking {
         if (!current()) return
         if (track.readyState === 'ended' || stream.active === false) return disconnected()
         const video = this.video
-        if (lastFace && performance.now() - lastFace > 850) {
+        // A pending inference is not a missed face. A stalled worker is
+        // handled separately by the stream watchdog.
+        if (!busy && lastFace && performance.now() - lastFace > 850) {
           lastFace = 0
           this.raw = null
           this.change('seeking', 'Augen außerhalb des Bildes. Schaue zur Kamera oder ziehe von Hand.')
