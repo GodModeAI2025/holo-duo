@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme:light)" content="#f5f6fa">
+  <meta name="theme-color" media="(prefers-color-scheme:dark)" content="#1e1f26">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Betrachte einen Ball, ein Bauteil oder dein eigenes GLB aus verschiedenen Blickwinkeln. Steuere die Perspektive von Hand oder mit der Kamera direkt auf deinem Gerät.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-%%CSP%%' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline'; worker-src blob:; img-src blob: data:; connect-src 'self' blob: data:; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>HoloDuo – 3D ohne Brille</title>
+  <link rel="icon" href="%%ICON%%">
+  <style>%%CSS%%</style>
+</head>
+<body>
+  <noscript>Bitte aktiviere JavaScript, um die 3D-Ansicht zu öffnen.</noscript>
+  <div id="segments" aria-hidden="true"></div>
+  <video id="feed" autoplay playsinline muted aria-hidden="true" tabindex="-1"></video>
+  <main><div id="viewer" tabindex="0" role="application" aria-label="3D-Ansicht" aria-describedby="gestureHelp">
+    <canvas id="room" aria-hidden="true"></canvas>
+    <canvas id="display" aria-hidden="true"></canvas>
+    <canvas id="software" aria-hidden="true" hidden></canvas>
+    <p id="gestureHelp" class="sr">Ziehen oder Pfeiltasten ändern die Perspektive. Plus und Minus ändern die Größe. Pos1 zentriert die Ansicht. Zum nächsten Bedienelement mit Tab.</p>
+  </div></main>
+
+  <header id="bar" class="ui">
+    <button id="about" class="brand surface" aria-label="Über HoloDuo und Bedienung" title="Bedienung und Lizenzen">
+      <span class="logo">[[Box]]</span><span>HoloDuo</span>
+    </button>
+    <div id="modes" role="group" aria-label="Darstellung" class="segment surface">
+      <button data-mode="vorschau" aria-pressed="false" title="Räumliche Vorschau auf einem flachen Display">[[Box]]Vorschau</button>
+      <button data-mode="duo" aria-pressed="false" title="Zwei Projektionen für ein gefaltetes Display">[[FoldVertical]]Duo</button>
+      <button data-mode="fenster" aria-pressed="false" title="Ein Blick in die Tiefe auf einem einzelnen Display">[[AppWindow]]Fenster</button>
+    </div>
+    <nav class="surface utilities" aria-label="Werkzeuge">
+      <button id="diagnose" class="icon" title="Diagnose und Browsertest" aria-label="Diagnose und Browsertest">[[Activity]]</button>
+      <button id="share" class="icon" title="Teilen, AR und Export" aria-label="Teilen, AR und Export">[[Share]]</button>
+      <button id="expand" class="icon" title="Vollbild" aria-label="Vollbild">[[Maximize]]</button>
+      <a class="icon" href="https://github.com/GodModeAI2025/holo-duo" target="_blank" rel="noopener noreferrer" title="HoloDuo auf GitHub" aria-label="HoloDuo auf GitHub, neuer Tab">[[Github]]</a>
+    </nav>
+  </header>
+
+  <div id="hinge" hidden>
+    <button id="handle" aria-label="Trennlinie verschieben" title="Ziehen oder Trennlinie einstellen">[[GripVertical]]</button>
+  </div>
+  <div id="quiet" class="surface" hidden>
+    <button class="icon" id="exit" aria-label="Vollbild beenden" title="Vollbild beenden">[[Minimize]]</button>
+    <button class="icon" id="quietOff" hidden aria-label="Kamera ausschalten" title="Kamera ausschalten">[[VideoOff]]</button>
+  </div>
+  <section id="camCard" class="ui surface" aria-labelledby="cameraTitle">
+    <div class="explain">
+      <h1 id="cameraTitle">3D ohne Brille</h1>
+      <p id="cameraHelp">Ziehe, um den Blickwinkel zu ändern. Mit Kamera folgt die Ansicht deinem Kopf. Bilder bleiben auf dem Gerät.</p>
+    </div>
+    <div id="live" hidden><span class="led"></span><span id="liveText" role="status"></span></div>
+    <div class="inline">
+      <button id="camera" class="primary">
+        <span id="camOn">[[Video]]</span><span id="camOff" hidden>[[VideoOff]]</span><span id="camLabel">Kamera ein</span>
+      </button>
+      <button id="manual">Ohne Kamera</button>
+    </div>
+  </section>
+  <template id="checkmark">[[Check]]</template>
+  <div id="dock" class="ui surface" role="group" aria-label="Objekt und Perspektive">
+    <button id="select" aria-label="Modell auswählen">
+      <span id="swatch" aria-hidden="true"></span><span id="modelName">Ball</span>[[ChevronUp]]
+    </button>
+    <span class="rule"></span>
+    <button id="adjust" aria-label="Projektion anpassen" title="Projektion anpassen">[[SlidersHorizontal]]<span id="angleRead">110°</span></button>
+    <span class="rule"></span>
+    <button id="center" class="icon" title="Blick zentrieren" aria-label="Blick zentrieren">[[Scan]]</button>
+  </div>
+  <div id="notice" role="status" aria-atomic="true" hidden></div>
+  <div id="drop" hidden>[[FileUp]] GLB hier öffnen</div>
+  <div id="failure" hidden role="alert">
+    <strong>Die Ansicht konnte nicht starten.</strong><p id="fatalText"></p><button id="retry">Standardansicht öffnen</button>
+  </div>
+  <input hidden type="file" id="file" accept=".glb,model/gltf-binary">
+  <dialog id="panel" aria-labelledby="panelTitle">
+    <header class="sheetHeader">
+      <h2 id="panelTitle"></h2>
+      <button id="close" class="icon" aria-label="Schließen" autofocus>[[X]]</button>
+    </header>
+    <div id="scroller">
+      <section id="choose" data-title="Modell auswählen" hidden>
+        <div class="segment strip" role="group" aria-label="Beispielmodelle">
+          <button data-kind="ball" aria-pressed="true">Ball</button>
+          <button data-kind="part" aria-pressed="false">Teil</button>
+        </div>
+        <div id="ballFields">
+          <h3>Farbe <span id="colorText"></span></h3>
+          <div class="colors" id="colors" role="group" aria-label="Farbe"></div>
+        </div>
+        <div id="partFields" hidden>
+          <h3>Sockel</h3>
+          <div role="group" aria-label="Sockel" class="segment strip">
+            <button data-base="eckig" aria-pressed="true">Eckig</button>
+            <button data-base="rund" aria-pressed="false">Rund</button>
+          </div>
+          <h3>Griff</h3>
+          <div role="group" aria-label="Griff" class="segment strip">
+            <button data-handle="ohne" aria-pressed="false">Ohne</button>
+            <button data-handle="kurz" aria-pressed="false">Kurz</button>
+            <button data-handle="lang" aria-pressed="true">Lang</button>
+          </div>
+          <h3>Oberfläche</h3>
+          <div id="materials" role="group" aria-label="Oberfläche"></div>
+        </div>
+        <div id="ownFields" hidden>
+          <h3 id="filename"></h3>
+          <p id="localInfo"></p>
+          <label id="variantRow" hidden>Material <select id="variant"></select></label>
+        </div>
+        <hr>
+        <button class="wide" id="openFile">[[FileUp]] Eigene GLB öffnen</button>
+        <p class="hint">Oder ziehe eine GLB-Datei bis 32 MiB auf die Fläche. Sie bleibt im Tab.</p>
+        <p id="fileInfo" role="status" hidden></p>
+        <details id="configPaste">
+           <summary>Einstellungscode übernehmen</summary>
+           <label>Code oder HoloDuo-Link<textarea id="paste" maxlength="4000" rows="3" spellcheck="false"></textarea></label>
+           <button class="wide" id="applyCode">Einstellungen laden</button>
+        </details>
+        <button class="wide primary" id="selected">Zur Ansicht</button>
+        <button class="wide" id="chooseShare">[[Share]] Auswahl teilen oder exportieren</button>
+      </section>
+      <section id="settings" data-title="Projektion" hidden>
+        <p id="modeHelp"></p>
+        <div class="row"><label for="size">Größe</label><output id="sizeVal" for="size"></output></div>
+        <input id="size" type="range" min="15" max="100" step="1">
+        <div id="angleFields">
+          <div class="row"><label for="angle">Knickwinkel</label><output id="angleVal" for="angle"></output></div>
+          <input id="angle" type="range" min="60" max="180" step="1">
+          <div id="angleList" class="segment strip" role="group" aria-label="Winkelvorgaben">
+            <button data-angle="90">90°</button><button data-angle="100">100°</button>
+            <button data-angle="110">110°</button><button data-angle="120">120°</button><button data-angle="135">135°</button>
+          </div>
+          <div class="diagram">
+            <canvas id="tiltDraw" width="172" height="116" aria-hidden="true"></canvas>
+            <p id="tiltLegend"></p>
+          </div>
+          <div id="duoFields">
+            <div class="row"><label id="splitTitle" for="split">Trennlinie</label><output id="splitVal" for="split"></output></div>
+            <input id="split" type="range" min="20" max="80" step=".5">
+            <label class="row" id="direction">Falz <select id="axis"><option value="auto">Automatisch</option><option value="quer">Quer</option><option value="hoch">Hochkant</option></select></label>
+            <p id="physical" class="hint" hidden>Die beiden Flächen folgen der vom Browser gemeldeten Falz.</p>
+          </div>
+          <label class="row check">Trennlinie zeigen<input id="line" type="checkbox" checked></label>
+        </div>
+        <label class="row check">Raster zeigen<input id="grid" type="checkbox" checked></label>
+        <div id="yawFields">
+          <div class="row"><label for="yaw">Modell drehen</label><output id="yawVal" for="yaw"></output></div>
+          <input id="yaw" type="range" min="-180" max="180" step="1">
+        </div>
+        <details id="measurement">
+          <summary>Winkel schätzen</summary>
+          <p>Untere Hälfte flach auflegen. Der Sensor muss oben sitzen. Gemessen wird die Neigung dieser Hälfte. Der Knickwinkel ist daraus geschätzt.</p>
+          <button id="measure" class="wide">[[Ruler]] Winkel messen</button>
+          <p class="hint" id="tiltResult" role="status"></p>
+          <button class="primary wide" id="adopt" hidden>Wert übernehmen</button>
+        </details>
+        <details id="calibration">
+          <summary>Kalibrierung</summary>
+          <p>Miss die sichtbare Breite der gesamten Ansicht mit einem Lineal. Ohne Messung verwendet HoloDuo einen Richtwert.</p>
+          <label class="row">Breite in mm<input type="number" id="metric" min="15" max="2500" step="any" inputmode="decimal"></label>
+          <p class="hint" id="scaleInfo"></p>
+          <div class="row"><label for="fov">Bildwinkel der Kamera</label><output id="fovVal" for="fov"></output></div>
+          <input type="range" id="fov" min="36" max="105">
+          <div class="row"><label for="ipd">Augenabstand</label><output id="ipdVal" for="ipd"></output></div>
+          <input type="range" id="ipd" min="48" max="80">
+          <p class="hint">Beide Werte helfen der Kamera bei der Abstandsschätzung.</p>
+        </details>
+        <label class="row check">Ansicht automatisch wählen<input id="auto" type="checkbox"></label>
+        <button class="wide" id="reset">[[RotateCcw]] Projektion zurücksetzen</button>
+        <button class="wide primary" id="done">Fertig</button>
+      </section>
+      <section id="diagnostics" data-title="Diagnose" hidden>
+        <p>Der Browsertest misst die Zeichenrate bei geöffnetem Fenster. Kamera und Lagesensor starten nur nach deinem Klick.</p>
+        <dl id="data"></dl>
+        <p class="hint">Der Bericht enthält technische Werte ohne Bilder, Dateinamen oder Augenkoordinaten.</p>
+        <button id="copyReport" class="wide primary">[[Copy]] Ergebnis kopieren</button>
+        <button id="saveReport" class="wide">[[Download]] Als Text sichern</button>
+        <button id="goSettings" class="wide">[[SlidersHorizontal]] Projektion einstellen</button>
+        <label id="reportRow" hidden>Ergebnis zum Kopieren<textarea readonly rows="5" id="report"></textarea></label>
+        <p id="diagInfo" role="status" hidden></p>
+      </section>
+      <section id="sharing" data-title="Teilen und Export" hidden>
+        <div id="sharedLink">
+          <h3 id="shareModel"></h3>
+          <div class="qrWrap" id="codeWrap"><canvas id="qr" role="img" aria-label="QR-Code zur aktuellen Konfiguration"></canvas></div>
+          <p id="shareHint"></p>
+          <label id="linkLabel"><span id="linkDescription">Link</span><input id="link" readonly spellcheck="false"></label>
+          <button id="copy" class="wide primary">[[Copy]] <span id="copyLabel">Link kopieren</span></button>
+          <button id="send" class="wide" hidden>[[Share]] Mit anderen teilen</button>
+        </div>
+        <p id="localOnly" hidden>Eine lokale Datei hat keinen öffentlichen Link. Speichere das Modell und gib die Datei selbst weiter.</p>
+        <h3>Im Raum ansehen</h3>
+        <p id="arHint"></p>
+        <button id="ar" class="wide" hidden>[[Box]] In AR anzeigen</button>
+        <a id="quicklook" rel="ar" class="btn wide primary" hidden><img alt="" width="1" height="1" src="%%ICON%%">Mit AR Quick Look öffnen</a>
+        <h3>Auf dem Gerät sichern</h3>
+        <button id="png" class="wide">[[Image]] Ansicht als PNG</button>
+        <div class="inline downloads">
+          <button id="glb" title="Modell im GLB-Format speichern">[[Download]] GLB</button>
+          <button id="usdz" title="Modell im USDZ-Format speichern">[[Download]] USDZ</button>
+        </div>
+        <p class="hint">Das PNG zeigt die aktuelle Projektion ohne Menüs. Die 3D-Dateien enthalten das Modell in Originalgröße mit dem ausgewählten Material.</p>
+        <p id="shareStatus" role="status" hidden></p>
+      </section>
+      <section id="help" data-title="HoloDuo" hidden>
+        <p><strong>3D ohne Brille</strong> entsteht hier durch die Perspektive für eine Person. Bewege den Kopf langsam oder ziehe das Bild.</p>
+        <h3>Drei Ansichten</h3>
+        <p><b>Vorschau</b> zeigt die räumliche Ecke auf einem flachen Display. Das ist der einfachste Einstieg am Rechner oder Handy.</p>
+        <p><b>Duo</b> berechnet getrennte Bilder für beide Hälften eines gefalteten Displays. Stelle den Knickwinkel passend zum Gerät ein und richte die gestrichelte Linie an der Falz aus. Auf einem flachen Bildschirm erscheint der Ball in diesem Modus gestreckt.</p>
+        <p><b>Fenster</b> lässt dich wie durch eine Scheibe in einen Kasten schauen. Die Tiefe wird bei seitlicher Bewegung sichtbar.</p>
+        <h3>Steuerung</h3>
+        <ul>
+          <li>Ziehen oder Pfeiltasten ändern den Blickpunkt.</li>
+          <li>Zwei Finger, Mausrad oder + und − verändern die Größe.</li>
+          <li>Ein Teil oder ein eigenes Modell drehst du unter „Projektion“ oder durch Ziehen mit gedrückter Umschalttaste.</li>
+          <li>Doppeltippen, Pos1 oder die Taste „Blick zentrieren“ richten die Ansicht neu aus.</li>
+          <li>Im Vollbild bringt ein Tipp die Tasten zurück. Escape schließt das offene Fenster oder beendet das Vollbild.</li>
+        </ul>
+        <h3>Blicksteuerung</h3>
+        <p>Halte den Kopf anfangs mittig, etwa 42 cm vom Bildschirm entfernt. Die erste erkannte Position bildet die Mitte. Bei Bedarf neu zentrieren. Die Kamera schätzt die Kopfposition anhand der Augen. Sie erkennt keine Blickrichtung.</p>
+        <p>Kamerabilder werden nur während der Nutzung lokal ausgewertet. Sie werden weder gespeichert noch gesendet. Beim Verlassen des Tabs stoppt die Kamera. Im Browser ist für die Freigabe meist HTTPS erforderlich.</p>
+        <button id="helpTest" class="wide">[[Activity]] Browsertest öffnen</button>
+        <details id="license">
+          <summary>Quellen und Lizenzen</summary>
+          <div class="licenses">%%NOTICES%%</div>
+        </details>
+        <p class="version">HoloDuo · %%VERSION%%</p>
+      </section>
+    </div>
+  </dialog>
+  <div id="xrOverlay" hidden>
+     <p id="xrInfo" role="status">Suche eine ebene Fläche …</p>
+     <button id="xrStop" class="primary">AR beenden</button>
+  </div>
+  <script type="application/octet-stream" id="tracking-data">%%TRACKER%%</script>
+  <script>%%APP%%</script>
+</body>
+</html>
